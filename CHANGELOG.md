@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.3.3+minimax.1 - 2026-11-27
+
+- MiniMax TTS 增加情绪标签规范化映射（`neutral -> calm`、`fear -> fearful`、`surprise -> surprised`）。
+- 仅向 MiniMax 发送当前模型支持的情绪白名单（`speech-2.6-hd` / `speech-2.6-turbo` 额外放行 `fluent`、`whisper`），其余路由器情绪省略 `emotion` 字段由 MiniMax 自动处理。
+- 新增 `tests/provider_minimax_test.py` 单元测试，并将插件元数据仓库地址切换至维护 Fork。
+
 ## 3.3.3 - 2026-10-30
 
 - 新增 Breeze Blue 服务商：`POST /v1/text-to-speech/{voice_id}`，使用 `xi-api-key` 鉴权。

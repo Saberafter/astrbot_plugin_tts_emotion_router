@@ -1,6 +1,10 @@
 # 🎭 AstrBot TTS 情绪路由插件
 
-[![Version](https://img.shields.io/badge/version-3.3.3-blue.svg)](https://github.com/muyouzhi6/astrbot_plugin_tts_emotion_router)
+> **Fork 维护说明**：本仓库 Fork 自 [muyouzhi6/astrbot_plugin_tts_emotion_router](https://github.com/muyouzhi6/astrbot_plugin_tts_emotion_router)（基于 `v3.3.3`），默认分支 `minimax-emotion` 补充了 **MiniMax 情绪标签映射与模型白名单适配**，解决原版将插件内部 18 种情绪名直接传给 MiniMax（尤其是 `speech-2.8-hd` / `speech-2.8-turbo`）导致报错的问题。
+> - **安装方式**：在 AstrBot 插件面板选择「从 GitHub 仓库安装」，直接填入 `https://github.com/Saberafter/astrbot_plugin_tts_emotion_router` 即可（后续点「更新」也会自动跟踪本 Fork）。
+> - **详细改动与配置方法**：见下方 [4) MiniMax（本 Fork 已适配情绪映射）](#4-minimax本-fork-已适配情绪映射)。
+
+[![Version](https://img.shields.io/badge/version-3.3.3+minimax.1-blue.svg)](https://github.com/Saberafter/astrbot_plugin_tts_emotion_router)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/)
 
@@ -93,7 +97,7 @@ SiliconFlow 最小配置（在插件配置面板填写）：
 
 也可以在对话中临时指定一次性指导，例如：`语音导演：像深夜电话里疲惫但温柔地安慰人`。如果开启表演标签白名单，用户或 LLM 显式写出的白名单标签也会进入 MiMo TTS，例如：`（叹气）今天真的很累`。
 
-### 4) MiniMax（已支持）
+### 4) MiniMax（本 Fork 已适配情绪映射）
 
 接口使用 `https://api.minimaxi.com/v1/t2a_v2`，支持：
 
@@ -109,6 +113,37 @@ SiliconFlow 最小配置（在插件配置面板填写）：
 - `channel`
 - `subtitle_enable`
 - `pronunciation_dict`（可选）
+
+#### 本 Fork 改动说明（为什么需要改）
+
+原版插件会把内部 18 种情绪标签（如 `neutral`、`fear`、`surprise`、`affectionate` 等）原样写入 MiniMax 的 `voice_setting.emotion`，而 MiniMax API 只接受固定情绪词表（且不同模型版本支持范围不同），直接透传容易触发接口报错。本 Fork 在 `tts/provider_minimax.py` 中加入了自动映射与模型白名单过滤：
+
+| 路由器情绪来源 | 实际发给 MiniMax 的 `emotion` | 说明 |
+|---|---|---|
+| `neutral` / `fear` / `surprise` | `calm` / `fearful` / `surprised` | 自动翻译为 MiniMax 合法词表（自动忽略首尾空格与大小写） |
+| `happy` / `sad` / `angry` / `fearful` / `disgusted` / `surprised` / `calm` | 原样透传 | 所有 MiniMax 模型通用支持 |
+| `fluent` / `whisper` | 仅 `speech-2.6-hd`、`speech-2.6-turbo` 发送 | `speech-2.8-hd`、`speech-2.8-turbo` 等模型自动省略，避免参数不兼容 |
+| 其余 12 种复合/扩展情绪（`excited`、`wronged`、`cold`、`melancholy`、`affectionate`、`sing` 等） | 不传 `emotion` 字段 | 交由 MiniMax 根据文本语境自动演绎情绪，同时保留 `speed_map` 语速调节 |
+
+#### MiniMax 推荐配置（照着插件面板填即可）
+
+1. **TTS 引擎配置**：
+
+| 配置项 | 推荐值 | 说明 |
+|---|---|---|
+| `tts_engine.provider` | `minimax` | 选择 MiniMax 作为当前语音服务商 |
+| `tts_engine.minimax.url` | `https://api.minimaxi.com/v1/t2a_v2` | 国内区默认地址（海外区按需替换为对应端点） |
+| `tts_engine.minimax.key` | 你的 MiniMax API Key | 在 MiniMax 开放平台获取 |
+| `tts_engine.minimax.model` | `speech-2.8-hd` | 也可选 `speech-2.8-turbo` / `speech-2.6-hd` / `speech-2.6-turbo` |
+| `tts_engine.minimax.voice_id` | 你的默认音色 ID | 填预置音色或自己克隆的音色 ID |
+| `tts_engine.minimax.emotion` | `neutral` | 保持默认即可，本 Fork 会自动映射为 `calm` |
+| `tts_engine.minimax.audio_format` | `mp3` | 配合 `output_format: hex`、`sample_rate: 32000`、`bitrate: 128000` |
+
+2. **情绪路由配置（`emotion_route`）**：
+   - 打开 `emotion_route.enable = true` 以及 `emotion_route.marker.enable = true`（保留默认 `EMO` 标记与提示词即可），让模型在回复开头附带隐藏标记（如 `[EMO:happy]`），插件会自动剥离标记并转换为 MiniMax 情绪参数。
+   - **单音色用法（最省心）**：`emotion_route.voice_map` **全部留空即可**，插件会统一使用 `tts_engine.minimax.voice_id`，情绪变化由 MiniMax `emotion` 参数和 `emotion_route.speed_map` 共同控制。
+   - **多音色用法（可选）**：如果想让不同情绪切换不同音色，再往 `voice_map` 对应情绪里填各自的 MiniMax `voice_id`。
+3. **验证方式**：保存重载后，先发 `/tts_say 你好，测试一下 MiniMax 情绪语音`，确认语音正常发送后再按需在目标会话里用 `/tts_on` 或概率语音 / `tts_speak` 工具开启。
 
 ### 5) Breeze Blue（已支持）
 

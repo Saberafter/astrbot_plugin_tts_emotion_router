@@ -132,7 +132,6 @@ class MiniMaxTTS:
                 "speed": speed,
                 "vol": self.vol,
                 "pitch": self.pitch,
-                "emotion": emotion,
             },
             "audio_setting": {
                 "sample_rate": self.sample_rate,
@@ -144,6 +143,21 @@ class MiniMaxTTS:
             "subtitle_enable": self.subtitle_enable,
             "aigc_watermark": self.aigc_watermark,
         }
+
+        # Router labels differ from MiniMax's API vocabulary.
+        normalized_emotion = (emotion or "").strip().lower()
+        normalized_emotion = {
+            "neutral": "calm",
+            "fear": "fearful",
+            "surprise": "surprised",
+        }.get(normalized_emotion, normalized_emotion)
+        supported_emotions = {
+            "happy", "sad", "angry", "fearful", "disgusted", "surprised", "calm",
+        }
+        if self.model in {"speech-2.6-hd", "speech-2.6-turbo"}:
+            supported_emotions.update({"fluent", "whisper"})
+        if normalized_emotion in supported_emotions:
+            payload["voice_setting"]["emotion"] = normalized_emotion
 
         if self.language_boost:
             payload["language_boost"] = self.language_boost
